@@ -1666,6 +1666,12 @@ static xdg_positioner *popup_positioner(SWELL_WaylandWindow *w)
 static void init_application_id()
 {
   if (application_id.GetLength()) return;
+  const char *override_id = getenv("SWELL_WAYLAND_APP_ID");
+  if (override_id && *override_id)
+  {
+    application_id.Set(override_id);
+    return;
+  }
   application_id.Set(g_swell_appname && *g_swell_appname ? g_swell_appname : "swell");
   if (!g_swell_appname) return;
   GList *apps = g_app_info_get_all();
