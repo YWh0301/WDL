@@ -7522,9 +7522,26 @@ static int menuBarHitTest(HWND hwnd, int mousex, int mousey, RECT *rOut, int for
   return rv;
 }
 
+RECT g_trackpopup_yroot;
 static RECT g_menubar_lastrect;
 static HWND g_menubar_active;
 static bool g_menubar_active_drag;
+static bool g_menubar_opening_press;
+
+// Cockos WDL PR #39 prioritizes the menubar when it receives a mouse event
+// over a label. Here we only consume the opening release on its original label,
+// including when the popup receives it directly. If #39 lands, re-test both
+// delivery paths, ordinary clicks, and drag selection before keeping both fixes.
+bool swell_finish_menubar_opening_press(const POINT *release)
+{
+  if (!g_menubar_active || !g_menubar_opening_press) return false;
+  // Shared by releases delivered to the menubar and directly to a popup.
+  g_menubar_opening_press = false;
+  if (!release || !PtInRect(&g_trackpopup_yroot, *release)) return false;
+  // A tall popup can cover the opening label without the user making a selection.
+  g_menubar_active_drag = false;
+  return true;
+}
 
 HWND swell_window_wants_all_input()
 {
@@ -7552,7 +7569,6 @@ int menuBarNavigate(int dir) // -1 if no menu bar active, 0 if did nothing, 1 if
   return 0;
 }
 
-RECT g_trackpopup_yroot;
 static void runMenuBar(HWND hwnd, HMENU__ *menu, int x, const RECT *use_r, int flag)
 {
   if (g_menubar_active == hwnd)
@@ -7576,6 +7592,7 @@ static void runMenuBar(HWND hwnd, HMENU__ *menu, int x, const RECT *use_r, int f
   menu->sel_vis = x;
   g_menubar_active = hwnd;
   g_menubar_active_drag=true;
+  g_menubar_opening_press = flag == 0xbeef; // opened by WM_NCLBUTTONDOWN
   for (;;)
   {
     InvalidateRect(hwnd,&mbr,FALSE);
@@ -7591,6 +7608,7 @@ static void runMenuBar(HWND hwnd, HMENU__ *menu, int x, const RECT *use_r, int f
   InvalidateRect(hwnd,&mbr,FALSE);
   g_menubar_active = NULL;
   g_trackpopup_yroot.top = g_trackpopup_yroot.bottom = 0;
+  g_menubar_opening_press = false;
   menu->Release();
 }
 
@@ -7736,6 +7754,8 @@ LRESULT DefWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
       {
         if (msg == WM_NCLBUTTONUP && g_menubar_active_drag) 
         {
+          const POINT release = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+          if (swell_finish_menubar_opening_press(&release)) return 0;
           g_menubar_active_drag=false;
           if (swell_delegate_menu_message(hwnd,lParam,WM_LBUTTONUP,true)) return 0;
 

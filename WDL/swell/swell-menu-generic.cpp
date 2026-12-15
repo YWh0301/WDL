@@ -350,6 +350,7 @@ void SWELL_SetMenuDestination(HMENU menu, HWND hwnd)
 }
 
 extern RECT g_trackpopup_yroot;
+bool swell_finish_menubar_opening_press(const POINT *release);
 static POINT m_trackingPt, m_trackingPt2;
 static int m_trackingMouseFlag;
 static int m_trackingFlags,m_trackingRet;
@@ -1263,9 +1264,19 @@ static LRESULT WINAPI submenuWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
         submenu_invalidate_selection(hwnd,oldsel);
       }
     return 0;
+    case WM_LBUTTONDOWN:
+      // A new press in the popup is not the press that opened the menu.
+      swell_finish_menubar_opening_press(NULL);
+    break;
     case WM_LBUTTONUP:
     case WM_RBUTTONUP:
       {
+        if (uMsg == WM_LBUTTONUP)
+        {
+          POINT release = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+          ClientToScreen(hwnd, &release);
+          if (swell_finish_menubar_opening_press(&release)) return 0;
+        }
         if (swell_delegate_menu_message(hwnd, lParam, uMsg, false))
           return 0;
 
